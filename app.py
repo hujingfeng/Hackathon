@@ -345,6 +345,86 @@ def clear_danmaku():
         return jsonify({"error": str(e)}), 500
 
 
+@app.route('/danmaku/filter', methods=['POST'])
+def filter_danmaku_by_llm():
+    """
+    使用LLM智能筛选弹幕
+
+    请求体：
+    {
+        "query": "筛选条件，例如：找出所有正面评价的弹幕",
+        "limit": 50  # 要分析的弹幕数量（可选）
+    }
+    """
+    try:
+        data = request.json
+
+        if not data or "query" not in data:
+            return jsonify({"error": "缺少必需参数: query"}), 400
+
+        user_query = data["query"]
+        limit = data.get("limit", 50)
+
+        # 获取弹幕数据
+        stats = mcp_service.get_statistics()
+        if stats['total'] == 0:
+            return jsonify({
+                "query": user_query,
+                "filtered_danmakus": [],
+                "total": 0,
+                "message": "当前没有弹幕数据"
+            })
+
+        # 获取最近的弹幕
+        recent_danmakus = mcp_service.danmakus[-limit:] if len(mcp_service.danmakus) > limit else mcp_service.danmakus
+
+        # 构建给LLM的prompt
+        danmaku_list = "\n".join([
+            f"{i+1}. [{d.get('user', '匿名')}]: {d.get('content', '')}"
+            for i, d in enumerate(recent_danmakus)
+        ])
+
+        prompt = f"""你是一个弹幕分析助手。请根据用户的筛选条件，从以下弹幕中筛选出符合要求的内容。
+
+弹幕列表：
+{danmaku_list}
+
+用户筛选条件：{user_query}
+
+请返回符合条件的弹幕编号列表（用逗号分隔的数字），如果没有符合的返回"无"。
+只返回编号，不要其他解释。例如：1,3,5,7"""
+
+        # 调用LLM
+        messages = [{"role": "user", "content": prompt}]
+        llm_response = llm_client.chat(messages=messages, stream=False)
+
+        # 解析LLM返回的编号
+        filtered_indices = []
+        if llm_response.strip() != "无":
+            try:
+                # 提取数字
+                import re
+                numbers = re.findall(r'\d+', llm_response)
+                filtered_indices = [int(n) - 1 for n in numbers if 0 < int(n) <= len(recent_danmakus)]
+            except:
+                pass
+
+        # 获取筛选后的弹幕
+        filtered_danmakus = [recent_danmakus[i] for i in filtered_indices]
+
+        return jsonify({
+            "query": user_query,
+            "filtered_danmakus": filtered_danmakus,
+            "total": len(filtered_danmakus),
+            "analyzed_total": len(recent_danmakus),
+            "llm_response": llm_response
+        })
+
+    except Exception as e:
+        app.logger.error(f"LLM筛选弹幕错误: {str(e)}", exc_info=True)
+        return jsonify({"error": str(e)}), 500
+
+
 # ==================== 错误处理 ====================
 
 @app.errorhandler(404)
@@ -381,6 +461,7 @@ if __name__ == '__main__':
     print("  GET  /danmaku/context           - 获取弹幕上下文")
     print("  GET  /danmaku/summary           - 获取弹幕摘要")
     print("  GET  /danmaku/statistics        - 获取统计信息")
+    print("  POST /danmaku/filter            - LLM智能筛选弹幕")
     print("  POST /danmaku/clear             - 清空弹幕")
     print("")
 
