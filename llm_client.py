@@ -135,8 +135,8 @@ class CustomAPIClient(LLMClient):
         }
 
         if self.is_dashscope:
-            # DashScope API格式
-            # 将messages转换为单个prompt
+            # DashScope Application API不支持真正的流式输出
+            # 我们获取完整响应，然后模拟流式输出
             prompt = self._messages_to_prompt(messages)
             payload = {
                 "input": {
@@ -146,6 +146,19 @@ class CustomAPIClient(LLMClient):
                     "result_format": "message"
                 }
             }
+
+            response = requests.post(
+                self.api_url,
+                json=payload,
+                headers=headers
+            )
+
+            if stream:
+                # 模拟流式输出：获取完整响应后分块发送
+                full_response = self._parse_response(response)
+                return self._simulate_stream(full_response)
+            else:
+                return self._parse_response(response)
         else:
             # 标准OpenAI格式
             payload = {
@@ -156,17 +169,17 @@ class CustomAPIClient(LLMClient):
                 "stream": stream
             }
 
-        response = requests.post(
-            self.api_url,
-            json=payload,
-            headers=headers,
-            stream=stream
-        )
+            response = requests.post(
+                self.api_url,
+                json=payload,
+                headers=headers,
+                stream=stream
+            )
 
-        if stream:
-            return self._stream_response(response)
-        else:
-            return self._parse_response(response)
+            if stream:
+                return self._stream_response(response)
+            else:
+                return self._parse_response(response)
 
     def _messages_to_prompt(self, messages: List[Dict[str, str]]) -> str:
         """将消息列表转换为单个prompt字符串（DashScope格式）"""
@@ -204,33 +217,43 @@ class CustomAPIClient(LLMClient):
         except Exception as e:
             return f"解析响应失败: {str(e)}, 原始响应: {response.text[:200]}"
 
+    def _simulate_stream(self, text: str, chunk_size: int = 10) -> Iterator[str]:
+        """
+        模拟流式输出，将完整文本分块发送
+
+        Args:
+            text: 完整的响应文本
+            chunk_size: 每个块包含的字符数（中文按字符计算）
+        """
+        import time
+        # 按字符分块（对中文友好）
+        for i in range(0, len(text), chunk_size):
+            chunk = text[i:i + chunk_size]
+            yield chunk
+            # 添加小延迟以模拟真实流式效果
+            time.sleep(0.02)
+
     def _stream_response(self, response) -> Iterator[str]:
-        """处理流式响应"""
+        """处理流式响应（OpenAI格式）"""
         for line in response.iter_lines():
             if line:
                 line_str = line.decode('utf-8')
-                if line_str.startswith('data: '):
-                    data_str = line_str[6:]
-                    if data_str == '[DONE]':
-                        break
-                    try:
-                        import json
-                        data = json.loads(data_str)
 
-                        if self.is_dashscope:
-                            # DashScope流式格式
-                            if 'output' in data:
-                                output = data['output']
-                                if 'text' in output:
-                                    yield output['text']
-                        else:
-                            # OpenAI格式
-                            if 'choices' in data and len(data['choices']) > 0:
-                                delta = data['choices'][0].get('delta', {})
-                                if 'content' in delta:
-                                    yield delta['content']
-                    except json.JSONDecodeError:
-                        continue
+                # 尝试直接解析JSON
+                try:
+                    import json
+                    # OpenAI SSE格式
+                    if line_str.startswith('data: '):
+                        data_str = line_str[6:]
+                        if data_str == '[DONE]':
+                            break
+                        data = json.loads(data_str)
+                        if 'choices' in data and len(data['choices']) > 0:
+                            delta = data['choices'][0].get('delta', {})
+                            if 'content' in delta:
+                                yield delta['content']
+                except:
+                    continue
 
 
 def get_llm_client(config: Config = None) -> LLMClient:

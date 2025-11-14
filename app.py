@@ -18,7 +18,12 @@ from mcp_service import DanmakuMCPService
 app = Flask(__name__)
 config = Config()
 app.config.from_object(config)
-app.config['JSON_AS_ASCII'] = False  # 支持中文输出，不转义Unicode
+
+# 配置JSON中文输出
+app.config['JSON_AS_ASCII'] = False
+app.config['JSON_SORT_KEYS'] = False
+app.json.ensure_ascii = False
+
 CORS(app)  # 启用CORS
 
 # 初始化核心服务
@@ -142,23 +147,23 @@ def chat_stream():
                 full_response = []
 
                 # 发送会话ID
-                yield f"data: {json.dumps({'session_id': session_id, 'type': 'session'})}\n\n"
+                yield f"data: {json.dumps({'session_id': session_id, 'type': 'session'}, ensure_ascii=False)}\n\n"
 
                 # 流式发送内容
                 for chunk in stream:
                     full_response.append(chunk)
-                    yield f"data: {json.dumps({'content': chunk, 'type': 'content'})}\n\n"
+                    yield f"data: {json.dumps({'content': chunk, 'type': 'content'}, ensure_ascii=False)}\n\n"
 
                 # 保存完整回复到上下文
                 complete_response = "".join(full_response)
                 context.add_message("assistant", complete_response)
 
                 # 发送结束标记
-                yield f"data: {json.dumps({'type': 'done', 'timestamp': datetime.now().isoformat()})}\n\n"
+                yield f"data: {json.dumps({'type': 'done', 'timestamp': datetime.now().isoformat()}, ensure_ascii=False)}\n\n"
 
             except Exception as e:
                 app.logger.error(f"流式生成错误: {str(e)}", exc_info=True)
-                yield f"data: {json.dumps({'type': 'error', 'error': str(e)})}\n\n"
+                yield f"data: {json.dumps({'type': 'error', 'error': str(e)}, ensure_ascii=False)}\n\n"
 
         return Response(
             stream_with_context(generate()),
