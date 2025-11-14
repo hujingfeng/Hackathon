@@ -1,6 +1,12 @@
+# 明确指定x86_64架构
 FROM --platform=linux/amd64 python:3.11-slim
 
 WORKDIR /app
+
+# 配置国内镜像源 - 加速安装
+RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debian.sources && \
+    pip config set global.index-url https://mirrors.aliyun.com/pypi/simple/ && \
+    pip config set install.trusted-host mirrors.aliyun.com
 
 # 复制依赖文件
 COPY requirements.txt .
