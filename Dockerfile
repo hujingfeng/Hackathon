@@ -17,5 +17,5 @@ EXPOSE 5001
 # 环境变量
 ENV PYTHONUNBUFFERED=1
 
-# 启动命令 - 使用gunicorn生产服务器
-CMD ["gunicorn", "-w", "2", "-b", "0.0.0.0:5001", "--timeout", "120", "--access-logfile", "-", "--error-logfile", "-", "app:app"]
+# 启动命令 - 改用python模块方式启动gunicorn（避免二进制架构问题）
+CMD ["python", "-m", "gunicorn", "-w", "2", "-b", "0.0.0.0:5001", "--timeout", "120", "--access-logfile", "-", "--error-logfile", "-", "app:app"]
