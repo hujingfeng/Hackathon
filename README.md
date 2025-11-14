@@ -1,92 +1,419 @@
-# Hackathon
+# LLM Agent 服务端
 
+基于 Flask 的大模型 Agent 服务端，支持上下文对话管理、流式输出和弹幕筛选 MCP 服务。
 
+## 功能特性
 
-## Getting started
+- ✅ **多LLM支持**: OpenAI、Anthropic Claude、自定义API
+- ✅ **上下文管理**: 自动管理会话上下文，支持多会话
+- ✅ **流式输出**: 支持 Server-Sent Events (SSE) 流式响应
+- ✅ **弹幕筛选**: 内置弹幕筛选和处理的 MCP 服务
+- ✅ **RESTful API**: 完整的 REST 接口设计
+- ✅ **CORS支持**: 支持跨域请求
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+## 项目结构
 
 ```
-cd existing_repo
-git remote add origin https://git.bilibili.co/hujingfeng01/hackathon.git
-git branch -M main
-git push -uf origin main
+.
+├── app.py                 # Flask 主应用
+├── config.py              # 配置管理
+├── llm_client.py          # 大模型客户端封装
+├── context_manager.py     # 上下文对话管理
+├── mcp_service.py         # 弹幕筛选 MCP 服务
+├── requirements.txt       # 项目依赖
+├── .env.example           # 环境变量示例
+└── README.md              # 项目文档
 ```
 
-## Integrate with your tools
+## 快速开始
 
-- [ ] [Set up project integrations](https://git.bilibili.co/hujingfeng01/hackathon/-/settings/integrations)
+### 1. 安装依赖
 
-## Collaborate with your team
+```bash
+# 创建虚拟环境
+python -m venv .venv
+source .venv/bin/activate  # Windows: .venv\Scripts\activate
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Automatically merge when pipeline succeeds](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+# 安装依赖
+pip install -r requirements.txt
+```
 
-## Test and Deploy
+### 2. 配置环境变量
 
-Use the built-in continuous integration in GitLab.
+```bash
+# 复制环境变量示例文件
+cp .env.example .env
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing(SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+# 编辑 .env 文件，配置你的 API 密钥
+# 例如使用 OpenAI:
+# LLM_PROVIDER=openai
+# OPENAI_API_KEY=your-api-key-here
+```
 
-***
+### 3. 启动服务
 
-# Editing this README
+```bash
+python app.py
+```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!).  Thank you to [makeareadme.com](https://www.makeareadme.com/) for this template.
+服务将在 `http://0.0.0.0:5000` 启动。
 
-## Suggestions for a good README
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## API 接口文档
 
-## Name
-Choose a self-explaining name for your project.
+### 健康检查
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+```http
+GET /health
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+响应示例:
+```json
+{
+  "status": "healthy",
+  "timestamp": "2024-01-01T12:00:00",
+  "service": "LLM Agent Server"
+}
+```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+### 对话接口
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+#### 非流式对话
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+```http
+POST /chat
+Content-Type: application/json
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+{
+  "message": "你好，请介绍一下自己",
+  "session_id": "optional-session-id",
+  "system_prompt": "你是一个友好的助手",
+  "include_danmaku": false,
+  "danmaku_limit": 20
+}
+```
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+响应示例:
+```json
+{
+  "response": "你好！我是AI助手...",
+  "session_id": "session-123",
+  "timestamp": "2024-01-01T12:00:00"
+}
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+#### 流式对话
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+```http
+POST /chat/stream
+Content-Type: application/json
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+{
+  "message": "讲一个故事",
+  "session_id": "optional-session-id"
+}
+```
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+响应 (Server-Sent Events):
+```
+data: {"session_id": "session-123", "type": "session"}
 
-## License
-For open source projects, say how it is licensed.
+data: {"content": "从前", "type": "content"}
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+data: {"content": "有一个", "type": "content"}
+
+data: {"type": "done", "timestamp": "2024-01-01T12:00:00"}
+```
+
+### 上下文管理
+
+#### 获取会话上下文
+
+```http
+GET /context/{session_id}
+```
+
+#### 删除会话
+
+```http
+DELETE /context/{session_id}
+```
+
+#### 清空会话历史
+
+```http
+POST /context/{session_id}/clear
+```
+
+#### 列出所有会话
+
+```http
+GET /contexts
+```
+
+### 弹幕 MCP 接口
+
+#### 添加单条弹幕
+
+```http
+POST /danmaku
+Content-Type: application/json
+
+{
+  "content": "这个主播好有趣！",
+  "user": "用户名",
+  "timestamp": "2024-01-01T12:00:00"
+}
+```
+
+#### 批量添加弹幕
+
+```http
+POST /danmaku/batch
+Content-Type: application/json
+
+{
+  "danmakus": [
+    {"content": "666", "user": "用户1"},
+    {"content": "主播加油", "user": "用户2"}
+  ]
+}
+```
+
+#### 获取弹幕上下文
+
+```http
+GET /danmaku/context?limit=20
+```
+
+#### 获取弹幕摘要
+
+```http
+GET /danmaku/summary?limit=50
+```
+
+响应示例:
+```json
+{
+  "total": 50,
+  "users": [
+    {"user": "用户1", "count": 10},
+    {"user": "用户2", "count": 8}
+  ],
+  "keywords": [
+    {"word": "666", "count": 15}
+  ],
+  "summary": "共 50 条弹幕，来自 20 位用户"
+}
+```
+
+#### 获取统计信息
+
+```http
+GET /danmaku/statistics
+```
+
+#### 清空弹幕
+
+```http
+POST /danmaku/clear
+```
+
+## 使用示例
+
+### Python 客户端示例
+
+```python
+import requests
+import json
+
+# 服务器地址
+BASE_URL = "http://localhost:5000"
+
+# 1. 发送普通对话
+response = requests.post(f"{BASE_URL}/chat", json={
+    "message": "你好",
+    "session_id": "my-session"
+})
+print(response.json())
+
+# 2. 使用流式对话
+response = requests.post(
+    f"{BASE_URL}/chat/stream",
+    json={"message": "讲一个故事"},
+    stream=True
+)
+
+for line in response.iter_lines():
+    if line:
+        line_str = line.decode('utf-8')
+        if line_str.startswith('data: '):
+            data = json.loads(line_str[6:])
+            if data['type'] == 'content':
+                print(data['content'], end='', flush=True)
+
+# 3. 添加弹幕
+requests.post(f"{BASE_URL}/danmaku", json={
+    "content": "主播太棒了！",
+    "user": "观众A"
+})
+
+# 4. 带弹幕上下文的对话
+response = requests.post(f"{BASE_URL}/chat", json={
+    "message": "总结一下观众的反馈",
+    "include_danmaku": True,
+    "danmaku_limit": 30
+})
+print(response.json())
+```
+
+### JavaScript 客户端示例
+
+```javascript
+// 流式对话
+async function streamChat(message) {
+  const response = await fetch('http://localhost:5000/chat/stream', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ message })
+  });
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    const chunk = decoder.decode(value);
+    const lines = chunk.split('\n');
+
+    for (const line of lines) {
+      if (line.startsWith('data: ')) {
+        const data = JSON.parse(line.slice(6));
+        if (data.type === 'content') {
+          console.log(data.content);
+        }
+      }
+    }
+  }
+}
+
+streamChat("你好");
+```
+
+### curl 示例
+
+```bash
+# 健康检查
+curl http://localhost:5000/health
+
+# 发送对话
+curl -X POST http://localhost:5000/chat \
+  -H "Content-Type: application/json" \
+  -d '{
+    "message": "你好",
+    "session_id": "test-session"
+  }'
+
+# 添加弹幕
+curl -X POST http://localhost:5000/danmaku \
+  -H "Content-Type: application/json" \
+  -d '{
+    "content": "666",
+    "user": "观众A"
+  }'
+
+# 获取弹幕摘要
+curl http://localhost:5000/danmaku/summary?limit=50
+```
+
+## 配置说明
+
+### 环境变量
+
+| 变量名 | 说明 | 默认值 |
+|--------|------|--------|
+| `LLM_PROVIDER` | LLM提供商 (openai/anthropic/custom) | openai |
+| `OPENAI_API_KEY` | OpenAI API密钥 | - |
+| `OPENAI_BASE_URL` | OpenAI API地址 | https://api.openai.com/v1 |
+| `OPENAI_MODEL` | OpenAI模型 | gpt-4-turbo-preview |
+| `ANTHROPIC_API_KEY` | Anthropic API密钥 | - |
+| `ANTHROPIC_MODEL` | Anthropic模型 | claude-3-sonnet-20240229 |
+| `MAX_CONTEXT_LENGTH` | 最大上下文消息数 | 10 |
+| `MAX_TOKENS` | 最大生成token数 | 2000 |
+| `TEMPERATURE` | 温度参数 | 0.7 |
+| `DANMAKU_FILTER_ENABLED` | 是否启用弹幕筛选 | True |
+| `DANMAKU_MIN_LENGTH` | 弹幕最小长度 | 2 |
+| `DANMAKU_MAX_LENGTH` | 弹幕最大长度 | 100 |
+| `DANMAKU_FORBIDDEN_WORDS` | 违禁词列表(逗号分隔) | - |
+
+## 弹幕筛选规则
+
+弹幕筛选器会自动过滤：
+
+1. 长度不符合要求的弹幕
+2. 包含违禁词的弹幕
+3. 过度重复的字符（如：哈哈哈哈哈 -> 哈哈哈）
+
+## 开发建议
+
+### 生产环境部署
+
+建议使用 Gunicorn 运行:
+
+```bash
+pip install gunicorn
+
+gunicorn -w 4 -b 0.0.0.0:5000 app:app
+```
+
+### 使用 Docker
+
+创建 `Dockerfile`:
+
+```dockerfile
+FROM python:3.10-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install -r requirements.txt
+
+COPY . .
+
+CMD ["gunicorn", "-w", "4", "-b", "0.0.0.0:5000", "app:app"]
+```
+
+构建和运行:
+
+```bash
+docker build -t llm-agent-server .
+docker run -p 5000:5000 --env-file .env llm-agent-server
+```
+
+## 故障排查
+
+### 问题: 无法导入 openai 或 anthropic
+
+解决: 确保已安装对应的库
+```bash
+pip install openai anthropic
+```
+
+### 问题: 流式输出不工作
+
+解决: 确保客户端支持 Server-Sent Events (SSE)，并且没有中间代理缓存响应。
+
+### 问题: CORS 错误
+
+解决: 已启用 CORS，如需自定义配置，修改 `app.py` 中的 CORS 设置。
+
+## 许可证
+
+MIT
+
+## 贡献
+
+欢迎提交 Issue 和 Pull Request！
