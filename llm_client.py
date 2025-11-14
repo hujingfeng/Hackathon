@@ -116,13 +116,16 @@ class AnthropicClient(LLMClient):
 
 
 class CustomAPIClient(LLMClient):
-    """自定义API客户端"""
+    """自定义API客户端 - 支持阿里云DashScope和标准OpenAI格式"""
 
     def __init__(self, config: Config):
         super().__init__(config)
         self.api_url = config.CUSTOM_API_URL
         self.api_key = config.CUSTOM_API_KEY
         self.model = config.CUSTOM_MODEL
+
+        # 检测是否是DashScope API
+        self.is_dashscope = 'dashscope.aliyuncs.com' in self.api_url
 
     def chat(self, messages: List[Dict[str, str]], stream: bool = False) -> Any:
         """自定义API聊天接口"""
@@ -131,13 +134,27 @@ class CustomAPIClient(LLMClient):
             "Content-Type": "application/json"
         }
 
-        payload = {
-            "model": self.model,
-            "messages": messages,
-            "temperature": self.config.TEMPERATURE,
-            "max_tokens": self.config.MAX_TOKENS,
-            "stream": stream
-        }
+        if self.is_dashscope:
+            # DashScope API格式
+            # 将messages转换为单个prompt
+            prompt = self._messages_to_prompt(messages)
+            payload = {
+                "input": {
+                    "prompt": prompt
+                },
+                "parameters": {
+                    "result_format": "message"
+                }
+            }
+        else:
+            # 标准OpenAI格式
+            payload = {
+                "model": self.model,
+                "messages": messages,
+                "temperature": self.config.TEMPERATURE,
+                "max_tokens": self.config.MAX_TOKENS,
+                "stream": stream
+            }
 
         response = requests.post(
             self.api_url,
@@ -149,7 +166,43 @@ class CustomAPIClient(LLMClient):
         if stream:
             return self._stream_response(response)
         else:
-            return response.json()["choices"][0]["message"]["content"]
+            return self._parse_response(response)
+
+    def _messages_to_prompt(self, messages: List[Dict[str, str]]) -> str:
+        """将消息列表转换为单个prompt字符串（DashScope格式）"""
+        prompt_parts = []
+        for msg in messages:
+            role = msg.get('role', 'user')
+            content = msg.get('content', '')
+            if role == 'system':
+                prompt_parts.append(f"系统: {content}")
+            elif role == 'user':
+                prompt_parts.append(f"用户: {content}")
+            elif role == 'assistant':
+                prompt_parts.append(f"助手: {content}")
+        return "\n".join(prompt_parts)
+
+    def _parse_response(self, response) -> str:
+        """解析响应"""
+        try:
+            data = response.json()
+
+            if self.is_dashscope:
+                # DashScope响应格式
+                # 可能的格式: {"output": {"text": "..."}} 或 {"output": {"choices": [...]}}
+                if 'output' in data:
+                    output = data['output']
+                    if 'text' in output:
+                        return output['text']
+                    elif 'choices' in output and len(output['choices']) > 0:
+                        return output['choices'][0].get('message', {}).get('content', '')
+                # 兜底：返回整个output的字符串
+                return str(data.get('output', ''))
+            else:
+                # OpenAI格式
+                return data["choices"][0]["message"]["content"]
+        except Exception as e:
+            return f"解析响应失败: {str(e)}, 原始响应: {response.text[:200]}"
 
     def _stream_response(self, response) -> Iterator[str]:
         """处理流式响应"""
@@ -163,10 +216,19 @@ class CustomAPIClient(LLMClient):
                     try:
                         import json
                         data = json.loads(data_str)
-                        if 'choices' in data and len(data['choices']) > 0:
-                            delta = data['choices'][0].get('delta', {})
-                            if 'content' in delta:
-                                yield delta['content']
+
+                        if self.is_dashscope:
+                            # DashScope流式格式
+                            if 'output' in data:
+                                output = data['output']
+                                if 'text' in output:
+                                    yield output['text']
+                        else:
+                            # OpenAI格式
+                            if 'choices' in data and len(data['choices']) > 0:
+                                delta = data['choices'][0].get('delta', {})
+                                if 'content' in delta:
+                                    yield delta['content']
                     except json.JSONDecodeError:
                         continue
 

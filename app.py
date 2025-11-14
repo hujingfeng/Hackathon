@@ -18,6 +18,7 @@ from mcp_service import DanmakuMCPService
 app = Flask(__name__)
 config = Config()
 app.config.from_object(config)
+app.config['JSON_AS_ASCII'] = False  # 支持中文输出，不转义Unicode
 CORS(app)  # 启用CORS
 
 # 初始化核心服务
