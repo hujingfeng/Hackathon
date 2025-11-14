@@ -1,0 +1,150 @@
+---
+# ConfigMap - 存储环境变量
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llm-agent-config
+  namespace: default
+data:
+  SECRET_KEY: "your-secret-key-here"
+  DEBUG: "False"  # 生产环境关闭DEBUG
+  HOST: "0.0.0.0"
+  PORT: "5001"
+
+  # LLM配置
+  LLM_PROVIDER: "custom"
+
+  # 自定义API配置 - 阿里云DashScope
+  CUSTOM_API_URL: "https://dashscope.aliyuncs.com/api/v1/apps/4a31a7af8d4d4fdaa0d37735b4548e9a/completion"
+  CUSTOM_MODEL: "qwen"
+
+  # 对话配置
+  MAX_CONTEXT_LENGTH: "10"
+  MAX_TOKENS: "2000"
+  TEMPERATURE: "0.7"
+
+  # 弹幕筛选配置
+  DANMAKU_FILTER_ENABLED: "True"
+  DANMAKU_MIN_LENGTH: "2"
+  DANMAKU_MAX_LENGTH: "100"
+  DANMAKU_FORBIDDEN_WORDS: "广告,垃圾,spam"
+
+---
+# Secret - 存储敏感信息（API密钥）
+apiVersion: v1
+kind: Secret
+metadata:
+  name: llm-agent-secret
+  namespace: default
+type: Opaque
+stringData:
+  CUSTOM_API_KEY: "sk-2abb0921851e4dcaa45d5fe17781017b"
+
+---
+# Deployment - 应用部署
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-agent
+  namespace: default
+  labels:
+    app: llm-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llm-agent
+  template:
+    metadata:
+      labels:
+        app: llm-agent
+    spec:
+      containers:
+      - name: llm-agent
+        image: llm-agent-server:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5001
+          name: http
+          protocol: TCP
+
+        # 环境变量配置
+        envFrom:
+        - configMapRef:
+            name: llm-agent-config
+        - secretRef:
+            name: llm-agent-secret
+
+        # 资源限制
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+
+        # 存活探针 - 检查应用是否运行
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 5001
+            scheme: HTTP
+          initialDelaySeconds: 30  # 启动后30秒开始检查
+          periodSeconds: 10         # 每10秒检查一次
+          timeoutSeconds: 5         # 超时时间5秒
+          successThreshold: 1
+          failureThreshold: 3       # 失败3次后重启
+
+        # 就绪探针 - 检查应用是否可以接收流量
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 5001
+            scheme: HTTP
+          initialDelaySeconds: 10   # 启动后10秒开始检查
+          periodSeconds: 5          # 每5秒检查一次
+          timeoutSeconds: 3
+          successThreshold: 1
+          failureThreshold: 3
+
+---
+# Service - 服务暴露
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-agent-service
+  namespace: default
+  labels:
+    app: llm-agent
+spec:
+  type: ClusterIP
+  selector:
+    app: llm-agent
+  ports:
+  - port: 5001
+    targetPort: 5001
+    protocol: TCP
+    name: http
+
+---
+# 可选：Ingress - 外部访问（如果需要）
+# apiVersion: networking.k8s.io/v1
+# kind: Ingress
+# metadata:
+#   name: llm-agent-ingress
+#   namespace: default
+#   annotations:
+#     kubernetes.io/ingress.class: nginx
+# spec:
+#   rules:
+#   - host: llm-agent.example.com
+#     http:
+#       paths:
+#       - path: /
+#         pathType: Prefix
+#         backend:
+#           service:
+#             name: llm-agent-service
+#             port:
+#               number: 5001
